@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xitique Certo MZ — grupos de xitique sem confusão</title>
+<meta name="description" content="Organiza o teu grupo de xitique: membros, ordem de recebimento, quem pagou, atrasos, lembretes e recibos no WhatsApp.">
+<meta name="theme-color" content="#6d28d9">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#faf5ff;color:#1f1633}
+header{background:linear-gradient(135deg,#6d28d9,#9333ea);color:#fff;padding:28px 18px;text-align:center}
+header h1{margin:0;font-size:30px}header p{margin:8px auto;max-width:560px;opacity:.95}
+main{max-width:760px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid #e9d5ff;border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 2px 10px #6d28d914}
+label{display:block;font-weight:600;margin:10px 0 4px}input,select,textarea{width:100%;padding:11px;border:1px solid #d8b4fe;border-radius:10px;font-size:16px;background:#fff}
+button,.btn{display:inline-block;background:#6d28d9;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:16px;font-weight:700;cursor:pointer;text-decoration:none;margin:6px 6px 0 0}
+button.sec,.btn.sec{background:#ede9fe;color:#5b21b6}button.wa,.btn.wa{background:#16a34a}
+button.danger{background:#fee2e2;color:#b91c1c}button.small{padding:6px 10px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700}
+.ok{background:#dcfce7;color:#166534}.late{background:#fee2e2;color:#b91c1c}.pend{background:#fef9c3;color:#854d0e}.pro{background:#ede9fe;color:#5b21b6}
+.item{border-top:1px solid #f3e8ff;padding:12px 0}.muted{color:#6b5b8f;font-size:14px}
+.big{font-size:22px;font-weight:800}.hidden{display:none!important}
+dialog{border:0;border-radius:16px;padding:20px;max-width:92vw;width:420px}
+dialog::backdrop{background:#0008}
+</style></head><body>
+<header><h1>🤝 Xitique Certo MZ</h1>
+<p>Quem já pagou? Quem recebe esta ronda? Quem está atrasado?<br>Regista tudo e envia lembretes e recibos pelo WhatsApp — sem caderno, sem discussões.</p>
+<p class="muted" style="color:#e9d5ff">A app só regista. O dinheiro vai directamente entre os membros; nunca passa por nós.</p></header>
+<main>
+<section class="card" id="installCard"><h2>📱 Instalar no telemóvel</h2>
+<a class="btn" href="xitique-certo.apk" download id="apkBtn">⬇️ Instalar app (APK Android)</a>
+<p class="muted" id="apkMsg">Android 7 ou superior. Ao abrir o ficheiro, se o Android pedir, permite “instalar apps desconhecidas” para o navegador e toca em Instalar. No iPhone, usa pelo navegador.</p></section>
+
+<section class="card hidden" id="authCard"><h2>Entrar</h2>
+<label>Email</label><input id="email" type="email" autocomplete="email">
+<label>Palavra-passe</label><input id="pass" type="password" autocomplete="current-password">
+<div><button id="loginBtn">Entrar</button><button class="sec" id="signupBtn">Criar conta</button>
+<button class="sec" id="googleBtn">Continuar com Google</button></div>
+<p class="muted" id="authMsg"></p></section>
+
+<section class="hidden" id="app">
+<div class="card"><div class="row"><div><b id="who"></b></div><div style="text-align:right"><button class="sec small" id="logoutBtn">Sair</button></div></div>
+<p class="muted">Grátis: 1 grupo, até 6 membros. Pro: <b>199 MT/mês por grupo</b> — membros e grupos ilimitados.</p></div>
+
+<div class="card"><h2>Os meus grupos</h2><div id="groupList"></div>
+<h3>Novo grupo</h3>
+<label>Nome do grupo</label><input id="gName" placeholder="Ex.: Xitique das Amigas do Bairro">
+<div class="row"><div><label>Contribuição (MT)</label><input id="gAmount" type="number" min="1" placeholder="500"></div>
+<div><label>Frequência</label><select id="gFreq"><option value="mensal">Mensal</option><option value="quinzenal">Quinzenal</option><option value="semanal">Semanal</option></select></div>
+<div><label>Dia de pagamento</label><input id="gDue" type="number" min="1" max="31" placeholder="5"></div></div>
+<button id="createGroupBtn">Criar grupo</button><p class="muted" id="groupMsg"></p></div>
+
+<div class="card hidden" id="detail"></div>
+</section>
+<p class="muted" style="text-align:center">Xitique Certo MZ — regista, lembra e comprova. Nunca guarda o dinheiro do grupo.</p>
+</main>
+<dialog id="delDlg"><h3>Apagar?</h3><p id="delText"></p>
+<button class="danger" id="delYes">Sim, apagar</button><button class="sec" id="delNo">Cancelar</button></dialog>
+<script>
+const sb=supabase.createClient("https://oztzipuidkwetrpswihq.supabase.co","sb_publishable_4mHu848FMtq8K-4_BHQjLg_XUXhSDxv");
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mt=v=>Number(v||0).toLocaleString("pt-MZ")+" MT";
+const wa=(phone,text)=>"https://wa.me/"+String(phone||"").replace(/\D/g,"").replace(/^8/,"2588")+"?text="+encodeURIComponent(text);
+let user=null,groups=[],cur=null,members=[],rounds=[],contribs=[],proReqs=[];
+function errPT(e){const m=(e&&e.message)||String(e);
+ if(/Plano grátis/.test(m))return m;
+ if(/duplicate|unique/i.test(m))return "Já existe um registo igual. Verifica a lista.";
+ if(/Invalid login/i.test(m))return "Email ou palavra-passe incorrectos.";
+ if(/Email not confirmed/i.test(m))return "Confirma o email na tua caixa de entrada e entra outra vez.";
+ if(/already registered/i.test(m))return "Este email já tem conta. Entra em vez de criar conta.";
+ if(/password/i.test(m))return "Palavra-passe demasiado curta (mínimo 6 caracteres).";
+ if(/fetch|network/i.test(m))return "Sem ligação. Verifica a internet e tenta outra vez.";
+ return m;}
+function dstr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+async function logEvent(action,detail){if(cur)await sb.from("xc_events").insert({owner:user.id,group_id:cur.id,action,detail});}
+
+async function refreshAuth(){const {data}=await sb.auth.getSession();user=data.session?data.session.user:null;
+ $("authCard").classList.toggle("hidden",!!user);$("app").classList.toggle("hidden",!user);
+ if(user){$("who").textContent=user.email;await loadGroups();}}
+$("loginBtn").onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("pass").value});
+ $("authMsg").textContent=error?errPT(error):"";if(!error)refreshAuth();};
+$("signupBtn").onclick=async()=>{const {error}=await sb.auth.signUp({email:$("email").value.trim(),password:$("pass").value});
+ $("authMsg").textContent=error?errPT(error):"Conta criada. Se pedirmos confirmação, verifica o email e depois entra.";refreshAuth();};
+$("googleBtn").onclick=()=>sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.href.split("#")[0]}});
+$("logoutBtn").onclick=async()=>{await sb.auth.signOut();cur=null;$("detail").classList.add("hidden");refreshAuth();};
+
+async function loadGroups(){const {data,error}=await sb.from("xc_groups").select("*").order("created_at");
+ if(error){$("groupMsg").textContent=errPT(error);return;}groups=data||[];
+ $("groupList").innerHTML=groups.length?groups.map(g=>`<div class="item"><span class="big">${esc(g.name)}</span>
+  ${g.pro_until&&new Date(g.pro_until)>new Date()?'<span class="pill pro">PRO</span>':'<span class="pill pend">GRÁTIS</span>'}<br>
+  <span class="muted">${mt(g.amount)} · ${esc(g.frequency)}${g.due_day?" · dia "+g.due_day:""}</span><br>
+  <button class="small" onclick="openGroup('${g.id}')">Abrir</button></div>`).join("")
+  :'<p class="muted">Ainda sem grupos. Cria o primeiro abaixo.</p>';}
+$("createGroupBtn").onclick=async()=>{const name=$("gName").value.trim(),amount=Number($("gAmount").value);
+ if(!name||!(amount>0)){$("groupMsg").textContent="Preenche nome e contribuição.";return;}
+ const {data,error}=await sb.from("xc_groups").insert({owner:user.id,name,amount,frequency:$("gFreq").value,
+  due_day:Number($("gDue").value)||null,start_date:dstr(new Date())}).select().single();
+ $("groupMsg").textContent=error?errPT(error):"Grupo criado ✅";if(!error){await loadGroups();openGroup(data.id);}};
+
+window.openGroup=async id=>{cur=groups.find(g=>g.id===id);await loadDetail();
+ $("detail").classList.remove("hidden");$("detail").scrollIntoView({behavior:"smooth"});};
+async function loadDetail(){
+ const [m,r,p]=await Promise.all([
+  sb.from("xc_members").select("*").eq("group_id",cur.id).order("position"),
+  sb.from("xc_rounds").select("*").eq("group_id",cur.id).order("round_no",{ascending:false}),
+  sb.from("xc_pro_requests").select("*").eq("group_id",cur.id).order("created_at",{ascending:false})]);
+ members=m.data||[];rounds=r.data||[];proReqs=p.data||[];
+ const rids=rounds.map(x=>x.id);
+ contribs=rids.length?(await sb.from("xc_contributions").select("*").in("round_id",rids)).data||[]:[];
+ renderDetail();}
+function memberName(id){const m=members.find(x=>x.id===id);return m?m.name:"—";}
+function isPro(){return cur.pro_until&&new Date(cur.pro_until)>new Date();}
+function renderDetail(){
+ const active=members.filter(m=>m.active);
+ const open=rounds.find(r=>r.status==="aberta");
+ let h=`<h2>${esc(cur.name)} ${isPro()?'<span class="pill pro">PRO até '+esc(String(cur.pro_until).slice(0,10))+'</span>':''}</h2>
+ <p class="muted">${mt(cur.amount)} por membro · ${esc(cur.frequency)}${cur.due_day?" · dia "+cur.due_day:""} · ${active.length} membros activos${isPro()?"":" (grátis até 6)"}</p>
+ <h3>Membros e ordem de recebimento</h3>`;
+ h+=members.length?members.map((m,i)=>`<div class="item"><b>${m.position}. ${esc(m.name)}</b>
+  ${m.active?"":'<span class="pill late">inactivo</span>'} <span class="muted">${esc(m.phone)}</span><br>
+  <button class="sec small" onclick="moveMember('${m.id}',-1)">⬆</button>
+  <button class="sec small" onclick="moveMember('${m.id}',1)">⬇</button>
+  <button class="sec small" onclick="toggleMember('${m.id}')">${m.active?"Desactivar":"Activar"}</button>
+  <button class="danger small" onclick="askDelete('member','${m.id}','${esc(m.name)}')">Apagar</button></div>`).join("")
+  :'<p class="muted">Adiciona os membros pela ordem em que vão receber.</p>';
+ h+=`<div class="row"><div><label>Nome do membro</label><input id="mName"></div>
+ <div><label>WhatsApp</label><input id="mPhone" inputmode="tel" placeholder="84 123 4567"></div></div>
+ <button onclick="addMember()">Adicionar membro</button><p class="muted" id="memberMsg"></p><hr>`;
+ if(open){const cs=contribs.filter(c=>c.round_id===open.id);
+  const paid=cs.filter(c=>c.paid),expected=cs.reduce((s,c)=>s+Number(c.amount),0),got=paid.reduce((s,c)=>s+Number(c.amount),0);
+  const overdue=open.due_date&&dstr(new Date())>open.due_date;
+  h+=`<h3>Ronda ${open.round_no} — recebe: ${esc(memberName(open.receiver_member_id))}</h3>
+  <p class="muted">Vence: ${esc(open.due_date||"—")} ${overdue?'<span class="pill late">ATRASADA</span>':''}<br>
+  Esperado <b>${mt(expected)}</b> · Recebido <b>${mt(got)}</b> · Em falta <b>${mt(expected-got)}</b> (${paid.length}/${cs.length} pagaram)</p>`;
+  h+=cs.map(c=>{const m=members.find(x=>x.id===c.member_id)||{};
+   const st=c.paid?'<span class="pill ok">PAGO</span>':(overdue?'<span class="pill late">ATRASADO</span>':'<span class="pill pend">PENDENTE</span>');
+   return `<div class="item"><b>${esc(m.name||"—")}</b> ${c.member_id===open.receiver_member_id?"👑":""} ${st}
+   <span class="muted">${mt(c.amount)}${c.paid?" · "+esc(c.method||"")+" · recibo "+esc(c.receipt_no||""):""}</span><br>
+   ${c.paid?`<a class="btn wa small" target="_blank" href="${wa(m.phone,receiptText(open,c,m))}">Recibo WhatsApp</a>
+     <button class="sec small" onclick="unpay('${c.id}')">Desmarcar</button>`
+    :`<button class="small" onclick="pay('${c.id}')">Marcar pago</button>
+     <a class="btn wa small" target="_blank" href="${wa(m.phone,reminderText(open,m))}">Lembrar no WhatsApp</a>`}</div>`;}).join("");
+  h+=`<button class="sec" onclick="shareSummary('${open.id}')">Partilhar resumo no WhatsApp</button>
+  ${paid.length===cs.length&&cs.length?`<button onclick="closeRound('${open.id}')">Fechar ronda ✅</button>`:""}`;
+ }else{
+  const nextNo=rounds.length?Math.max(...rounds.map(r=>r.round_no))+1:1;
+  const recv=active.length?active[(nextNo-1)%active.length]:null;
+  h+=`<h3>Próxima ronda: ${nextNo}</h3><p class="muted">${recv?"Recebe: <b>"+esc(recv.name)+"</b> (ordem de recebimento)":"Adiciona membros primeiro."}</p>
+  <label>Data de vencimento</label><input id="roundDue" type="date">
+  <button onclick="createRound()" ${recv?"":"disabled"}>Abrir ronda ${nextNo}</button>`;
+ }
+ const closed=rounds.filter(r=>r.status==="fechada");
+ if(closed.length)h+=`<h3>Histórico</h3>`+closed.map(r=>{const cs=contribs.filter(c=>c.round_id===r.id);
+  return `<div class="item">Ronda ${r.round_no} — recebeu <b>${esc(memberName(r.receiver_member_id))}</b>
+  <span class="muted">${cs.filter(c=>c.paid).length}/${cs.length} pagaram · ${mt(cs.filter(c=>c.paid).reduce((s,c)=>s+Number(c.amount),0))}</span></div>`;}).join("");
+ const pend=proReqs.find(p=>p.status==="pending");
+ h+=`<hr><h3>⭐ Pro — 199 MT/mês neste grupo</h3>
+ ${isPro()?`<p class="muted">Pro activo até ${esc(String(cur.pro_until).slice(0,10))}. Membros ilimitados.</p>`
+ :`<p>Paga <b>199 MT por M-Pesa para 844551612 — Valerio Joao Guilengue</b>, cola aqui a mensagem de confirmação e envia o pedido. O Pro só é libertado depois da aprovação no WhatsApp.</p>
+ ${pend?'<p><span class="pill pend">PEDIDO PENDENTE DE APROVAÇÃO</span></p>':""}
+ <label>Mensagem de confirmação M-Pesa</label><textarea id="proConf" rows="3" placeholder="Cola aqui a mensagem completa de confirmação"></textarea>
+ <button onclick="sendPro()">Enviar pedido e aprovar no WhatsApp</button><p class="muted" id="proMsg"></p>`}
+ <hr><button class="danger small" onclick="askDelete('group','${cur.id}','${esc(cur.name)}')">Apagar grupo</button>`;
+ $("detail").innerHTML=h;
+ const rd=$("roundDue");if(rd&&!rd.value){const d=new Date();
+  if(cur.frequency==="semanal")d.setDate(d.getDate()+7);
+  else if(cur.frequency==="quinzenal")d.setDate(d.getDate()+15);
+  else{d.setMonth(d.getMonth()+1);if(cur.due_day)d.setDate(Math.min(cur.due_day,28));}
+  rd.value=dstr(d);}}
+function receiptText(r,c,m){return `✅ Recibo Xitique Certo MZ\nGrupo: ${cur.name}\nRonda ${r.round_no} — recebe ${memberName(r.receiver_member_id)}\n${m.name} pagou ${mt(c.amount)}${c.method?" via "+c.method:""}.\nRecibo n.º ${c.receipt_no||""}\nObrigado!`;}
+function reminderText(r,m){return `Olá ${m.name} 👋 Lembrete do xitique «${cur.name}»: a tua contribuição de ${mt(cur.amount)} da ronda ${r.round_no} (recebe ${memberName(r.receiver_member_id)}) vence em ${r.due_date||"breve"}. Paga directamente a quem recebe e avisa o organizador. Obrigado!`;}
+window.shareSummary=id=>{const r=rounds.find(x=>x.id===id),cs=contribs.filter(c=>c.round_id===id);
+ const txt=`🤝 ${cur.name} — Ronda ${r.round_no} (recebe ${memberName(r.receiver_member_id)})\n`+
+ cs.map(c=>(c.paid?"✅ ":"⏳ ")+memberName(c.member_id)+" — "+mt(c.amount)).join("\n")+
+ `\nRecebido: ${mt(cs.filter(c=>c.paid).reduce((s,c)=>s+Number(c.amount),0))} de ${mt(cs.reduce((s,c)=>s+Number(c.amount),0))}`;
+ window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank");};
+window.addMember=async()=>{const name=$("mName").value.trim();if(!name)return;
+ const pos=members.length?Math.max(...members.map(m=>m.position))+1:1;
+ const {error}=await sb.from("xc_members").insert({owner:user.id,group_id:cur.id,name,phone:$("mPhone").value.trim(),position:pos});
+ if(error){$("memberMsg").textContent=errPT(error);return;}await logEvent("membro_adicionado",name);loadDetail();};
+window.moveMember=async(id,dir)=>{const sorted=[...members].sort((a,b)=>a.position-b.position);
+ const i=sorted.findIndex(m=>m.id===id),j=i+dir;if(j<0||j>=sorted.length)return;
+ const a=sorted[i],b=sorted[j];
+ await sb.from("xc_members").update({position:b.position}).eq("id",a.id);
+ await sb.from("xc_members").update({position:a.position}).eq("id",b.id);loadDetail();};
+window.toggleMember=async id=>{const m=members.find(x=>x.id===id);
+ const {error}=await sb.from("xc_members").update({active:!m.active}).eq("id",id);
+ if(error)alert(errPT(error));loadDetail();};
+window.createRound=async()=>{const active=members.filter(m=>m.active).sort((a,b)=>a.position-b.position);
+ const no=rounds.length?Math.max(...rounds.map(r=>r.round_no))+1:1;
+ const recv=active[(no-1)%active.length];
+ const {data,error}=await sb.from("xc_rounds").insert({owner:user.id,group_id:cur.id,round_no:no,
+  receiver_member_id:recv.id,due_date:$("roundDue").value||null}).select().single();
+ if(error){alert(errPT(error));return;}
+ const rows=active.map(m=>({owner:user.id,group_id:cur.id,round_id:data.id,member_id:m.id,amount:cur.amount}));
+ const {error:e2}=await sb.from("xc_contributions").insert(rows);
+ if(e2)alert(errPT(e2));await logEvent("ronda_aberta","Ronda "+no+" recebe "+recv.name);loadDetail();};
+window.pay=async id=>{const method=prompt("Método de pagamento? (M-Pesa, e-Mola, numerário...)","M-Pesa");if(method===null)return;
+ const receipt="XC-"+Date.now().toString(36).toUpperCase();
+ const {error}=await sb.from("xc_contributions").update({paid:true,paid_at:new Date().toISOString(),method,receipt_no:receipt}).eq("id",id);
+ if(error)alert(errPT(error));await logEvent("contribuicao_paga",receipt);loadDetail();};
+window.unpay=async id=>{await sb.from("xc_contributions").update({paid:false,paid_at:null,method:"",receipt_no:""}).eq("id",id);loadDetail();};
+window.closeRound=async id=>{await sb.from("xc_rounds").update({status:"fechada"}).eq("id",id);
+ await logEvent("ronda_fechada",id);loadDetail();};
+window.sendPro=async()=>{const conf=$("proConf").value.trim();
+ if(!conf){$("proMsg").textContent="Cola primeiro a mensagem de confirmação M-Pesa.";return;}
+ const {data,error}=await sb.from("xc_pro_requests").insert({owner:user.id,group_id:cur.id,
+  group_name:cur.name,email:user.email,amount:199,confirmation:conf}).select().single();
+ if(error){$("proMsg").textContent=errPT(error);return;}
+ const txt=`Olá Valerio, paguei o Pro do Xitique Certo MZ (199 MT) para o grupo «${cur.name}».\nEmail: ${user.email}\nPedido: ${data.id}\nConfirmação M-Pesa:\n${conf}\nPor favor aprova depois de confirmares a notificação.`;
+ window.open(wa("258844551612",txt),"_blank");loadDetail();};
+let delTarget=null;
+window.askDelete=(kind,id,name)=>{delTarget={kind,id};$("delText").textContent="Apagar «"+name+"»? Esta acção não tem volta.";$("delDlg").showModal();};
+$("delNo").onclick=()=>$("delDlg").close();
+$("delYes").onclick=async()=>{if(!delTarget)return;const table=delTarget.kind==="group"?"xc_groups":"xc_members";
+ const {error}=await sb.from(table).delete().eq("id",delTarget.id);$("delDlg").close();
+ if(error){alert(errPT(error));return;}
+ if(delTarget.kind==="group"){cur=null;$("detail").classList.add("hidden");loadGroups();}else loadDetail();};
+if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");
+if(window.matchMedia("(display-mode: standalone)").matches)$("installCard").classList.add("hidden");
+sb.auth.onAuthStateChange(()=>refreshAuth());refreshAuth();
+</script>
+</body></html>
