@@ -45,7 +45,7 @@ dialog::backdrop{background:#0008}
 
 <section class="hidden" id="app">
 <div class="card"><div class="row"><div><b id="who"></b></div><div style="text-align:right"><button class="sec small" id="logoutBtn">Sair</button></div></div>
-<p class="muted">Grátis: 1 grupo, até 6 membros. Pro: <b>199 MT/mês por grupo</b> — membros e grupos ilimitados.</p></div>
+<p class="muted">Plano único: <b>199 MT/mês por grupo</b> — membros ilimitados. Sem plano grátis: o grupo fica bloqueado até o pagamento ser aprovado.</p></div>
 
 <div class="card"><h2>Os meus grupos</h2><div id="groupList"></div>
 <h3>Novo grupo</h3>
@@ -69,7 +69,7 @@ const mt=v=>Number(v||0).toLocaleString("pt-MZ")+" MT";
 const wa=(phone,text)=>"https://wa.me/"+String(phone||"").replace(/\D/g,"").replace(/^8/,"2588")+"?text="+encodeURIComponent(text);
 let user=null,groups=[],cur=null,members=[],rounds=[],contribs=[],proReqs=[];
 function errPT(e){const m=(e&&e.message)||String(e);
- if(/Plano grátis/.test(m))return m;
+ if(/Sem plano grátis|Plano pago/.test(m))return m;
  if(/duplicate|unique/i.test(m))return "Já existe um registo igual. Verifica a lista.";
  if(/Invalid login/i.test(m))return "Email ou palavra-passe incorrectos.";
  if(/Email not confirmed/i.test(m))return "Confirma o email na tua caixa de entrada e entra outra vez.";
@@ -93,7 +93,7 @@ $("logoutBtn").onclick=async()=>{await sb.auth.signOut();cur=null;$("detail").cl
 async function loadGroups(){const {data,error}=await sb.from("xc_groups").select("*").order("created_at");
  if(error){$("groupMsg").textContent=errPT(error);return;}groups=data||[];
  $("groupList").innerHTML=groups.length?groups.map(g=>`<div class="item"><span class="big">${esc(g.name)}</span>
-  ${g.pro_until&&new Date(g.pro_until)>new Date()?'<span class="pill pro">PRO</span>':'<span class="pill pend">GRÁTIS</span>'}<br>
+  ${g.pro_until&&new Date(g.pro_until)>new Date()?'<span class="pill pro">PRO</span>':'<span class="pill late">BLOQUEADO — PAGAR 199 MT</span>'}<br>
   <span class="muted">${mt(g.amount)} · ${esc(g.frequency)}${g.due_day?" · dia "+g.due_day:""}</span><br>
   <button class="small" onclick="openGroup('${g.id}')">Abrir</button></div>`).join("")
   :'<p class="muted">Ainda sem grupos. Cria o primeiro abaixo.</p>';}
@@ -120,7 +120,7 @@ function renderDetail(){
  const active=members.filter(m=>m.active);
  const open=rounds.find(r=>r.status==="aberta");
  let h=`<h2>${esc(cur.name)} ${isPro()?'<span class="pill pro">PRO até '+esc(String(cur.pro_until).slice(0,10))+'</span>':''}</h2>
- <p class="muted">${mt(cur.amount)} por membro · ${esc(cur.frequency)}${cur.due_day?" · dia "+cur.due_day:""} · ${active.length} membros activos${isPro()?"":" (grátis até 6)"}</p>
+ <p class="muted">${mt(cur.amount)} por membro · ${esc(cur.frequency)}${cur.due_day?" · dia "+cur.due_day:""} · ${active.length} membros activos${isPro()?"":" — bloqueado até activar o plano pago"}</p>
  <h3>Membros e ordem de recebimento</h3>`;
  h+=members.length?members.map((m,i)=>`<div class="item"><b>${m.position}. ${esc(m.name)}</b>
   ${m.active?"":'<span class="pill late">inactivo</span>'} <span class="muted">${esc(m.phone)}</span><br>
@@ -160,9 +160,9 @@ function renderDetail(){
   return `<div class="item">Ronda ${r.round_no} — recebeu <b>${esc(memberName(r.receiver_member_id))}</b>
   <span class="muted">${cs.filter(c=>c.paid).length}/${cs.length} pagaram · ${mt(cs.filter(c=>c.paid).reduce((s,c)=>s+Number(c.amount),0))}</span></div>`;}).join("");
  const pend=proReqs.find(p=>p.status==="pending");
- h+=`<hr><h3>⭐ Pro — 199 MT/mês neste grupo</h3>
- ${isPro()?`<p class="muted">Pro activo até ${esc(String(cur.pro_until).slice(0,10))}. Membros ilimitados.</p>`
- :`<p>Paga <b>199 MT por M-Pesa para 844551612 — Valerio Joao Guilengue</b>, cola aqui a mensagem de confirmação e envia o pedido. O Pro só é libertado depois da aprovação no WhatsApp.</p>
+ h+=`<hr><h3>⭐ Plano pago — 199 MT/mês neste grupo</h3>
+ ${isPro()?`<p class="muted">Plano activo até ${esc(String(cur.pro_until).slice(0,10))}. Membros ilimitados.</p>`
+ :`<p>Paga <b>199 MT por M-Pesa para 844551612 — Valerio Joao Guilengue</b>, cola aqui a mensagem de confirmação e envia o pedido. Sem plano grátis: membros e rondas só são libertados depois da aprovação no WhatsApp.</p>
  ${pend?'<p><span class="pill pend">PEDIDO PENDENTE DE APROVAÇÃO</span></p>':""}
  <label>Mensagem de confirmação M-Pesa</label><textarea id="proConf" rows="3" placeholder="Cola aqui a mensagem completa de confirmação"></textarea>
  <button onclick="sendPro()">Enviar pedido e aprovar no WhatsApp</button><p class="muted" id="proMsg"></p>`}
@@ -180,7 +180,7 @@ window.shareSummary=id=>{const r=rounds.find(x=>x.id===id),cs=contribs.filter(c=
  cs.map(c=>(c.paid?"✅ ":"⏳ ")+memberName(c.member_id)+" — "+mt(c.amount)).join("\n")+
  `\nRecebido: ${mt(cs.filter(c=>c.paid).reduce((s,c)=>s+Number(c.amount),0))} de ${mt(cs.reduce((s,c)=>s+Number(c.amount),0))}`;
  window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank");};
-window.addMember=async()=>{const name=$("mName").value.trim();if(!name)return;
+window.addMember=async()=>{if(!isPro()){$("memberMsg").textContent="Sem plano grátis. Activa o plano de 199 MT/mês para adicionar membros.";return;}const name=$("mName").value.trim();if(!name)return;
  const pos=members.length?Math.max(...members.map(m=>m.position))+1:1;
  const {error}=await sb.from("xc_members").insert({owner:user.id,group_id:cur.id,name,phone:$("mPhone").value.trim(),position:pos});
  if(error){$("memberMsg").textContent=errPT(error);return;}await logEvent("membro_adicionado",name);loadDetail();};
@@ -192,7 +192,7 @@ window.moveMember=async(id,dir)=>{const sorted=[...members].sort((a,b)=>a.positi
 window.toggleMember=async id=>{const m=members.find(x=>x.id===id);
  const {error}=await sb.from("xc_members").update({active:!m.active}).eq("id",id);
  if(error)alert(errPT(error));loadDetail();};
-window.createRound=async()=>{const active=members.filter(m=>m.active).sort((a,b)=>a.position-b.position);
+window.createRound=async()=>{if(!isPro()){alert("Sem plano grátis. Activa o plano de 199 MT/mês para abrir rondas.");return;}const active=members.filter(m=>m.active).sort((a,b)=>a.position-b.position);
  const no=rounds.length?Math.max(...rounds.map(r=>r.round_no))+1:1;
  const recv=active[(no-1)%active.length];
  const {data,error}=await sb.from("xc_rounds").insert({owner:user.id,group_id:cur.id,round_no:no,
@@ -213,7 +213,7 @@ window.sendPro=async()=>{const conf=$("proConf").value.trim();
  const {data,error}=await sb.from("xc_pro_requests").insert({owner:user.id,group_id:cur.id,
   group_name:cur.name,email:user.email,amount:199,confirmation:conf}).select().single();
  if(error){$("proMsg").textContent=errPT(error);return;}
- const txt=`Olá Valerio, paguei o Pro do Xitique Certo MZ (199 MT) para o grupo «${cur.name}».\nEmail: ${user.email}\nPedido: ${data.id}\nConfirmação M-Pesa:\n${conf}\nPor favor aprova depois de confirmares a notificação.`;
+ const txt=`Olá Valerio, paguei o plano do Xitique Certo MZ (199 MT) para o grupo «${cur.name}».\nEmail: ${user.email}\nPedido: ${data.id}\nConfirmação M-Pesa:\n${conf}\nPor favor aprova depois de confirmares a notificação.`;
  window.open(wa("258844551612",txt),"_blank");loadDetail();};
 let delTarget=null;
 window.askDelete=(kind,id,name)=>{delTarget={kind,id};$("delText").textContent="Apagar «"+name+"»? Esta acção não tem volta.";$("delDlg").showModal();};
